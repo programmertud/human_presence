@@ -1,0 +1,233 @@
+{% extends 'monitoring/base.html' %}
+
+{% block title %}Reports - {{ sys_settings.system_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-0">Presence Reports</h2>
+    <div class="text-secondary small">Analytics and exportable Excel / PDF summaries</div>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Report Period">
+      <button type="button" class="btn btn-outline-secondary active" data-report-period="daily">Daily</button>
+      <button type="button" class="btn btn-outline-secondary" data-report-period="weekly">Weekly</button>
+      <button type="button" class="btn btn-outline-secondary" data-report-period="monthly">Monthly</button>
+    </div>
+    <a id="exportExcelBtn" href="?export=excel&period=daily" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-1">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Download Excel
+    </a>
+    <button id="exportPdfBtn" type="button" class="btn btn-sm btn-dark d-inline-flex align-items-center gap-1">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download PDF
+    </button>
+  </div>
+</div>
+
+<!-- Summary KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="surface-card h-100">
+      <div class="surface-card-body">
+        <div class="stat-card-top">
+          <div>
+            <div class="stat-label">Total Detection Events</div>
+            <div class="stat-value" style="color:#dc2626;">{{ stats.summary.total_detections }}</div>
+          </div>
+          <span class="stat-icon icon-red" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+        </div>
+        <div class="stat-sub">All-time recorded detections</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="surface-card h-100">
+      <div class="surface-card-body">
+        <div class="stat-card-top">
+          <div>
+            <div class="stat-label">Total Clearance Events</div>
+            <div class="stat-value" style="color:#16a34a;">{{ stats.summary.total_clearances }}</div>
+          </div>
+          <span class="stat-icon icon-green" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+        </div>
+        <div class="stat-sub">All-time area clearances</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="surface-card h-100">
+      <div class="surface-card-body">
+        <div class="stat-card-top">
+          <div>
+            <div class="stat-label">Device Availability</div>
+            <div class="stat-value">{{ stats.summary.uptime_percentage }}%</div>
+          </div>
+          <span class="stat-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </span>
+        </div>
+        <div class="stat-sub">{{ stats.summary.online_devices }} of {{ stats.summary.device_count }} device(s) online</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart Card -->
+<div class="surface-card mb-4">
+  <div class="surface-card-header">
+    <h3 id="reportChartTitle" class="surface-card-title">Daily Activity Trend (Last 7 Days)</h3>
+    <span class="small text-secondary">Detections vs. Clearances</span>
+  </div>
+  <div class="surface-card-body">
+    <div style="height: 270px;">
+      <canvas id="reportChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Breakdown Table -->
+<div class="surface-card">
+  <div class="surface-card-header">
+    <h3 id="reportTableTitle" class="surface-card-title">Daily Breakdown</h3>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-clean align-middle">
+      <thead>
+        <tr>
+          <th>Period</th>
+          <th>Detections</th>
+          <th>Clearances</th>
+          <th>Total Events</th>
+        </tr>
+      </thead>
+      <tbody id="reportTableBody">
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script>
+(function () {
+  const stats = {{ stats_json|safe }};
+  const systemName = "{{ sys_settings.system_name|escapejs }}";
+  let activePeriod = 'daily';
+  let chart = null;
+
+  const titles = {
+    daily: ['Daily Activity Trend (Last 7 Days)', 'Daily Breakdown'],
+    weekly: ['Weekly Activity Trend (Last 8 Weeks)', 'Weekly Breakdown'],
+    monthly: ['Monthly Activity Trend (Last 6 Months)', 'Monthly Breakdown'],
+  };
+
+  function renderPeriod(period) {
+    activePeriod = period;
+    const section = stats[period] || { labels: [], detections: [], clearances: [] };
+
+    document.getElementById('reportChartTitle').textContent = titles[period][0];
+    document.getElementById('reportTableTitle').textContent = titles[period][1];
+    document.getElementById('exportExcelBtn').href = `?export=excel&period=${period}`;
+
+    const tbody = document.getElementById('reportTableBody');
+    if (!section.labels.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary py-4">No data available for this period.</td></tr>';
+    } else {
+      tbody.innerHTML = section.labels.map((label, idx) => {
+        const det = section.detections[idx] || 0;
+        const clr = section.clearances[idx] || 0;
+        return `
+          <tr>
+            <td class="fw-semibold">${label}</td>
+            <td><span class="badge-status badge-detected">${det}</span></td>
+            <td><span class="badge-status badge-clear">${clr}</span></td>
+            <td class="fw-semibold">${det + clr}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const ctx = document.getElementById('reportChart');
+    const data = {
+      labels: section.labels,
+      datasets: [
+        { label: 'Detections', data: section.detections, backgroundColor: '#dc2626', borderRadius: 6, barPercentage: 0.6 },
+        { label: 'Clearances', data: section.clearances, backgroundColor: '#16a34a', borderRadius: 6, barPercentage: 0.6 },
+      ],
+    };
+
+    if (chart) {
+      chart.data = data;
+      chart.update();
+    } else {
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 12, usePointStyle: true } } },
+          scales: {
+            x: { grid: { display: false } },
+            y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } },
+          },
+        },
+      });
+    }
+  }
+
+  document.querySelectorAll('[data-report-period]').forEach((btn) => {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-report-period]').forEach((b) => b.classList.remove('active'));
+      this.classList.add('active');
+      renderPeriod(this.dataset.reportPeriod);
+    });
+  });
+
+  document.getElementById('exportPdfBtn').addEventListener('click', function () {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const section = stats[activePeriod] || { labels: [], detections: [], clearances: [] };
+
+    doc.setFontSize(15);
+    doc.text(systemName, 14, 18);
+    doc.setFontSize(11);
+    doc.setTextColor(100);
+    doc.text(`${activePeriod.toUpperCase()} PRESENCE REPORT`, 14, 25);
+    doc.setFontSize(9);
+    doc.text(`Generated: ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}`, 14, 31);
+    doc.text(
+      `Total Detections: ${stats.summary.total_detections}   |   Total Clearances: ${stats.summary.total_clearances}   |   Availability: ${stats.summary.uptime_percentage}%`,
+      14,
+      37
+    );
+
+    const rows = section.labels.map((label, idx) => {
+      const det = section.detections[idx] || 0;
+      const clr = section.clearances[idx] || 0;
+      return [label, det, clr, det + clr];
+    });
+
+    doc.autoTable({
+      startY: 43,
+      head: [['Period', 'Detections', 'Clearances', 'Total Events']],
+      body: rows.length ? rows : [['No data', 0, 0, 0]],
+      headStyles: { fillColor: [15, 23, 42] },
+      styles: { fontSize: 9 },
+    });
+
+    doc.save(`presence_report_${activePeriod}.pdf`);
+  });
+
+  renderPeriod('daily');
+})();
+</script>
+{% endblock %}

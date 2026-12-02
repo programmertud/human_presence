@@ -1,0 +1,194 @@
+{% extends 'monitoring/base.html' %}
+
+{% block title %}Event History - {{ sys_settings.system_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-0">Event History</h2>
+    <div class="text-secondary small">Complete detection and clearance log (Asia/Manila)</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a id="eventsExportBtn" href="/api/events/?format=excel" class="btn btn-sm btn-outline-success">Export Excel</a>
+    <form method="post" class="m-0" data-confirm-title="Clear All Events" data-confirm-message="Are you sure you want to delete ALL event history records? This cannot be undone." data-confirm-btn="Yes, Clear All">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="clear_all">
+      <button type="submit" class="btn btn-sm btn-outline-danger">
+        Clear All Events
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="surface-card mb-3">
+  <div class="surface-card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1" for="evSearch">Search</label>
+        <input id="evSearch" type="search" class="form-control form-control-sm" placeholder="Event ID, device, location...">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="evType">Event Type</label>
+        <select id="evType" class="form-select form-select-sm">
+          <option value="">All Types</option>
+          <option value="DETECTED">Detected</option>
+          <option value="CLEAR">Cleared</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="evDevice">Device</label>
+        <select id="evDevice" class="form-select form-select-sm">
+          <option value="">All Devices</option>
+          {% for dev in devices %}
+            <option value="{{ dev.device_id }}">{{ dev.device_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="evStartDate">Start Date</label>
+        <input id="evStartDate" type="date" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="evEndDate">End Date</label>
+        <input id="evEndDate" type="date" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-1">
+        <button id="evResetBtn" type="button" class="btn btn-sm btn-outline-secondary w-100">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="surface-card">
+  <div class="table-responsive">
+    <table class="table table-clean align-middle">
+      <thead>
+        <tr>
+          <th>Event ID</th>
+          <th>Event Type</th>
+          <th>Presence Status</th>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Device Name</th>
+          <th>Wi-Fi RSSI</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="eventsTableBody">
+        <tr>
+          <td colspan="8" class="text-center text-secondary py-4">Loading events...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="surface-card-header border-top border-bottom-0">
+    <span id="eventsPaginationInfo" class="small text-secondary">Page 1</span>
+    <div class="btn-group btn-group-sm">
+      <button id="eventsPrevBtn" type="button" class="btn btn-outline-secondary" disabled>Previous</button>
+      <button id="eventsNextBtn" type="button" class="btn btn-outline-secondary" disabled>Next</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  let page = 1;
+  const csrfToken = '{{ csrf_token }}';
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+  }
+
+  function buildParams() {
+    const params = new URLSearchParams({ page: String(page), page_size: '20' });
+    const q = document.getElementById('evSearch').value.trim();
+    const eventType = document.getElementById('evType').value;
+    const deviceId = document.getElementById('evDevice').value;
+    const startDate = document.getElementById('evStartDate').value;
+    const endDate = document.getElementById('evEndDate').value;
+    if (q) params.set('q', q);
+    if (eventType) params.set('event_type', eventType);
+    if (deviceId) params.set('device_id', deviceId);
+    if (startDate) params.set('start_date', startDate);
+    if (endDate) params.set('end_date', endDate);
+    return params;
+  }
+
+  async function loadEvents() {
+    const params = buildParams();
+    const exportParams = new URLSearchParams(params);
+    exportParams.set('format', 'excel');
+    document.getElementById('eventsExportBtn').href = `/api/events/?${exportParams.toString()}`;
+
+    const res = await fetch(`/api/events/?${params.toString()}`, { credentials: 'same-origin' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const tbody = document.getElementById('eventsTableBody');
+
+    if (!data.results.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-secondary py-4">No events match the selected filters.</td></tr>';
+    } else {
+      tbody.innerHTML = data.results.map((ev) => {
+        const isDet = ev.event_type === 'DETECTED';
+        const badge = isDet
+          ? '<span class="badge-status badge-detected">DETECTED</span>'
+          : '<span class="badge-status badge-clear">CLEAR</span>';
+        const rssi = ev.wifi_rssi !== null && ev.wifi_rssi !== undefined ? `${ev.wifi_rssi} dBm` : '--';
+        return `
+          <tr>
+            <td class="font-monospace small">${escapeHtml(ev.event_id)}</td>
+            <td>${badge}</td>
+            <td>${ev.presence_status ? 'Human Present' : 'Vacant'}</td>
+            <td>${escapeHtml(ev.date_display)}</td>
+            <td>${escapeHtml(ev.time_display)}</td>
+            <td>${escapeHtml(ev.device_name)}</td>
+            <td>${escapeHtml(rssi)}</td>
+            <td>
+              <form method="post" class="m-0" data-confirm-title="Delete Event" data-confirm-message="Are you sure you want to delete event ${escapeHtml(ev.event_id)}?" data-confirm-btn="Yes, Delete">
+                <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="event_pk" value="${ev.id}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('eventsPaginationInfo').textContent =
+      `Page ${data.page} of ${data.num_pages || 1} (${data.count} records)`;
+    document.getElementById('eventsPrevBtn').disabled = !data.has_previous;
+    document.getElementById('eventsNextBtn').disabled = !data.has_next;
+  }
+
+  ['evSearch', 'evType', 'evDevice', 'evStartDate', 'evEndDate'].forEach((id) => {
+    document.getElementById(id).addEventListener('change', () => { page = 1; loadEvents(); });
+  });
+  document.getElementById('evSearch').addEventListener('input', () => { page = 1; loadEvents(); });
+
+  document.getElementById('evResetBtn').addEventListener('click', () => {
+    document.getElementById('evSearch').value = '';
+    document.getElementById('evType').value = '';
+    document.getElementById('evDevice').value = '';
+    document.getElementById('evStartDate').value = '';
+    document.getElementById('evEndDate').value = '';
+    page = 1;
+    loadEvents();
+  });
+
+  document.getElementById('eventsPrevBtn').addEventListener('click', () => {
+    if (page > 1) { page -= 1; loadEvents(); }
+  });
+  document.getElementById('eventsNextBtn').addEventListener('click', () => {
+    page += 1; loadEvents();
+  });
+
+  loadEvents();
+})();
+</script>
+{% endblock %}

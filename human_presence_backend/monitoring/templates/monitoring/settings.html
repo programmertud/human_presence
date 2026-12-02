@@ -1,0 +1,77 @@
+{% extends 'monitoring/base.html' %}
+
+{% block title %}Settings - {{ sys_settings.system_name }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <h2 class="h5 fw-bold mb-0">System Settings</h2>
+  <div class="text-secondary small">Configure monitoring, SMS alerts, and heartbeat timeout</div>
+</div>
+
+<div class="surface-card mb-4" style="max-width: 720px;">
+  <div class="surface-card-body">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <div class="mb-3">
+        <label for="system_name" class="form-label small fw-semibold">System Name</label>
+        <input type="text" id="system_name" name="system_name" class="form-control" value="{{ sys_settings.system_name }}" required>
+      </div>
+
+      <hr class="my-4">
+      <h3 class="h6 fw-semibold mb-3">SMS Notification Settings</h3>
+
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" id="sms_enabled" name="sms_enabled" {% if sys_settings.sms_enabled %}checked{% endif %}>
+        <label class="form-check-label small" for="sms_enabled">Enable SMS alert on human detection</label>
+      </div>
+
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" id="sms_clearance_enabled" name="sms_clearance_enabled" {% if sys_settings.sms_clearance_enabled %}checked{% endif %}>
+        <label class="form-check-label small" for="sms_clearance_enabled">Enable optional SMS notification when area clears</label>
+      </div>
+
+      <div class="mb-3">
+        <label for="sms_recipient_number" class="form-label small fw-semibold">Recipient Phone Number</label>
+        <input type="text" id="sms_recipient_number" name="sms_recipient_number" class="form-control" value="{{ sys_settings.sms_recipient_number }}" placeholder="+639124492121">
+        <div class="form-text">Automatically synced to your ESP32 hardware on its next 10-second heartbeat.</div>
+      </div>
+
+      <hr class="my-4">
+      <h3 class="h6 fw-semibold mb-3">Device & Heartbeat Configuration</h3>
+
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label for="heartbeat_timeout" class="form-label small fw-semibold">Heartbeat Timeout (seconds)</label>
+          <input type="number" id="heartbeat_timeout" name="heartbeat_timeout" class="form-control" min="10" max="3600" value="{{ sys_settings.heartbeat_timeout }}" required>
+          <div class="form-text">ESP32 sends heartbeats every 10s. Recommended timeout: 30s.</div>
+        </div>
+        <div class="col-md-6">
+          <label for="debounce_ms" class="form-label small fw-semibold">Sensor Debounce (ms)</label>
+          <input type="number" id="debounce_ms" name="debounce_ms" class="form-control" min="100" max="30000" value="{{ sys_settings.debounce_ms }}" required>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-dark">Save Settings</button>
+    </form>
+  </div>
+</div>
+
+<div class="surface-card border-danger-subtle" style="max-width: 720px;">
+  <div class="surface-card-header">
+    <h3 class="surface-card-title text-danger">Reset Monitoring Data</h3>
+  </div>
+  <div class="surface-card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="small text-secondary">
+      Clear all recorded presence events, SMS notification logs, and reset device counters back to zero.
+    </div>
+    <form method="post" class="m-0" data-confirm-title="Reset All Data" data-confirm-message="Are you sure you want to reset ALL events, notifications, and counters back to zero?" data-confirm-btn="Yes, Reset Everything">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reset_data">
+      <button type="submit" class="btn btn-sm btn-outline-danger">
+        Reset All Data to Zero
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

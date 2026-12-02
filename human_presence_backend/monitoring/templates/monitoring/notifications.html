@@ -1,0 +1,95 @@
+{% extends 'monitoring/base.html' %}
+
+{% block title %}Notifications - {{ sys_settings.system_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-0">SMS Notifications</h2>
+    <div class="text-secondary small">GSM SIM900A alert submission and delivery status log</div>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <form method="get" class="d-flex gap-2 align-items-center m-0">
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Statuses</option>
+        <option value="QUEUED" {% if status_filter == 'QUEUED' %}selected{% endif %}>Queued</option>
+        <option value="SUBMITTED" {% if status_filter == 'SUBMITTED' %}selected{% endif %}>Submitted to Modem</option>
+        <option value="DELIVERED" {% if status_filter == 'DELIVERED' %}selected{% endif %}>Delivered</option>
+        <option value="FAILED" {% if status_filter == 'FAILED' %}selected{% endif %}>Failed</option>
+      </select>
+    </form>
+    <form method="post" class="m-0" data-confirm-title="Clear All Notifications" data-confirm-message="Are you sure you want to clear all SMS notification logs?" data-confirm-btn="Yes, Clear All">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="clear_all">
+      <button type="submit" class="btn btn-sm btn-outline-danger">
+        Clear All
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="surface-card">
+  <div class="table-responsive">
+    <table class="table table-clean align-middle">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Device</th>
+          <th>Recipient</th>
+          <th>Message</th>
+          <th>Status</th>
+          <th>Detail</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in page_obj %}
+        <tr>
+          <td class="small text-nowrap">{{ item.created_at|date:"Y-m-d h:i:s A" }}</td>
+          <td>{{ item.device.device_name }}</td>
+          <td class="font-monospace small">{{ item.recipient }}</td>
+          <td class="small">{{ item.message }}</td>
+          <td>
+            {% if item.status == 'DELIVERED' %}
+              <span class="badge-status badge-clear">DELIVERED</span>
+            {% elif item.status == 'SUBMITTED' %}
+              <span class="badge-status badge-online">SUBMITTED</span>
+            {% elif item.status == 'FAILED' %}
+              <span class="badge-status badge-detected">FAILED</span>
+            {% else %}
+              <span class="badge-status badge-warn">QUEUED</span>
+            {% endif %}
+          </td>
+          <td class="small text-secondary">{{ item.status_detail|default:'--' }}</td>
+          <td>
+            <form method="post" class="m-0" data-confirm-title="Delete Notification" data-confirm-message="Are you sure you want to delete this SMS notification record?" data-confirm-btn="Yes, Delete">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete">
+              <input type="hidden" name="notification_pk" value="{{ item.pk }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" class="text-center text-secondary py-4">No SMS notification records logged yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page_obj.paginator.num_pages > 1 %}
+  <div class="surface-card-header border-top border-bottom-0">
+    <span class="small text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    <div class="btn-group btn-group-sm">
+      {% if page_obj.has_previous %}
+        <a class="btn btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">Previous</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <a class="btn btn-outline-secondary" href="?page={{ page_obj.next_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
